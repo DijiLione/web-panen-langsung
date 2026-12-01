@@ -201,8 +201,7 @@ export default function Intro({ state }) {
       <footer className="pintu-kaki">
         <div className="wrap pintu-kaki-baris">
           <span>
-            Login dengan akun simulasi. Data contoh tersimpan di peramban ini dan bisa direset dari
-            Pengaturan.
+            Login dengan akun simulasi. Data contoh tersimpan di server dan dipakai bersama semua akun.
           </span>
           <span>Beta 0.9 · {formatTanggal(hariIni())}</span>
         </div>

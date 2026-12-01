@@ -51,9 +51,9 @@ export default function Login() {
             admin memverifikasi dan menugaskan kurir, kurir mencatat serah terima.
           </p>
           <ul className="masuk-daftar">
-            <li>Data tersimpan di peramban ini, bukan di server.</li>
-            <li>Login adalah gerbang peran, bukan keamanan server.</li>
-            <li>Ekspor JSON sebelum membersihkan data peramban.</li>
+            <li>Data tersimpan di server dan tersinkron antar perangkat.</li>
+            <li>Hak akses setiap aksi dicek di server.</li>
+            <li>Cadangan data bisa diunduh dari Pengaturan.</li>
           </ul>
         </div>
 
@@ -104,7 +104,7 @@ export default function Login() {
                 {sibuk ? 'Memeriksa…' : 'Masuk'}
                 <Ikon nama="panah" ukuran={16} />
               </button>
-              <span className="petunjuk">Sesi berlaku tujuh hari di tab ini.</span>
+              <span className="petunjuk">Sesi disimpan di perangkat ini.</span>
             </div>
           </form>
 

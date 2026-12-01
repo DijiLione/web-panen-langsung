@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   KOMISI,
   PASSWORD_AWAL,
@@ -9,21 +9,19 @@ import {
   sisaVolume,
 } from '../data.js';
 import { useSesi } from '../auth.jsx';
-import { ekspor } from '../backend/lokal.js';
+import { ekspor } from '../backend/supabase.js';
 import { Kepala, Kosong, Panel } from '../ui.jsx';
 import { Medan } from './bersama.jsx';
 
 const labelPeran = (id) => (PERAN.find((p) => p.id === id) || {}).nama || id;
 
-export default function Pengaturan({ state, aksi }) {
+export default function Pengaturan({ state }) {
   const { saya, daftarAkun, tambahAkun, gantiPassword, ubahAktif } = useSesi();
   const admin = saya?.peran === 'admin';
 
-  const [tanya, setTanya] = useState(false);
   const [pesan, setPesan] = useState('');
   const [galat, setGalat] = useState('');
   const [sibuk, setSibuk] = useState(false);
-  const berkas = useRef(null);
 
   const [akunBaru, setAkunBaru] = useState({
     nama: '',
@@ -35,13 +33,6 @@ export default function Pengaturan({ state, aksi }) {
   const [aturSandi, setAturSandi] = useState({ id: '', sandi: '' });
 
   const ubahAkunBaru = (kunci, nilai) => setAkunBaru((lama) => ({ ...lama, [kunci]: nilai }));
-
-  const reset = () => {
-    aksi.reset();
-    setTanya(false);
-    setPesan('Data dikembalikan ke contoh awal. Akun tidak dihapus.');
-    setGalat('');
-  };
 
   const unduh = () => {
     const isi = JSON.stringify(ekspor(state), null, 2);
@@ -58,30 +49,6 @@ export default function Pengaturan({ state, aksi }) {
     setGalat('');
   };
 
-  const pilihBerkas = () => {
-    if (berkas.current) berkas.current.click();
-  };
-
-  const imporBerkas = async (e) => {
-    const file = e.target.files && e.target.files[0];
-    if (!file) return;
-    setSibuk(true);
-    setGalat('');
-    setPesan('');
-    try {
-      const teks = await file.text();
-      const hasil = await aksi.impor(teks);
-      setPesan(
-        `Data diimpor: ${hasil.tanaman.length} panen, ${hasil.pesanan.length} pesanan.`
-      );
-    } catch (err) {
-      setGalat(err.message || 'Berkas tidak bisa diimpor.');
-    } finally {
-      setSibuk(false);
-      if (berkas.current) berkas.current.value = '';
-    }
-  };
-
   const simpanAkunBaru = async (e) => {
     e.preventDefault();
     if (sibuk) return;
@@ -90,7 +57,7 @@ export default function Pengaturan({ state, aksi }) {
     setPesan('');
     try {
       const baru = await tambahAkun(akunBaru);
-      setPesan(`Akun ${baru.email} dibuat sebagai ${labelPeran(baru.peran)}.`);
+      setPesan(`Akun ${baru?.akun?.email || akunBaru.email} dibuat sebagai ${labelPeran(akunBaru.peran)}.`);
       setAkunBaru({
         nama: '',
         email: '',
@@ -142,7 +109,7 @@ export default function Pengaturan({ state, aksi }) {
     <>
       <Kepala
         judul="Pengaturan"
-        keterangan="Akun, penyimpanan, dan data contoh. Semua berjalan di peramban ini tanpa server."
+        keterangan="Akun, data, dan ekspor. Semua data sekarang tersimpan di server dan dipakai bersama."
       />
 
       {pesan ? (
@@ -161,7 +128,7 @@ export default function Pengaturan({ state, aksi }) {
         keterangan={
           admin
             ? 'Admin menambah akun, mengatur ulang password, dan menonaktifkan akses.'
-            : 'Hanya admin yang bisa mengelola akun. Data akun tetap tersimpan di peramban ini.'
+            : 'Hanya admin yang bisa mengelola akun. Profil kamu tersimpan di server.'
         }
       >
         {admin ? (
@@ -321,14 +288,14 @@ export default function Pengaturan({ state, aksi }) {
             </div>
             <div>
               <dt>Jumlah akun terdaftar</dt>
-              <dd>{daftarAkun.length}</dd>
+              <dd>—</dd>
             </div>
           </dl>
         )}
       </Panel>
 
       <div className="dua-kolom dua-kolom-dash">
-        <Panel judul="Data yang tersimpan" keterangan="IndexedDB panenlangsung · store meta">
+        <Panel judul="Data yang tersimpan" keterangan="Supabase · Postgres · realtime aktif">
           <dl className="rincian">
             <div>
               <dt>Baris panen</dt>
@@ -366,95 +333,47 @@ export default function Pengaturan({ state, aksi }) {
         </Panel>
 
         <Panel
-          judul="Ekspor dan impor"
-          keterangan="Data hanya ada di peramban ini. Unduh cadangan sebelum membersihkan site data."
+          judul="Ekspor data"
+          keterangan="Unduh salinan data dari server. Impor JSON tidak dipakai lagi karena data dibagi semua user."
         >
           <ul className="daftar-titik daftar-titik-padat">
             <li>Ekspor menyimpan panen, pesanan, kurir, dan riwayat dalam satu berkas JSON.</li>
-            <li>Impor mengganti data yang sedang dipakai, tetapi tidak menyentuh akun.</li>
-            <li>Berkas unduhan lama (state mentah) tetap bisa diimpor.</li>
+            <li>Perubahan di server langsung terlihat di perangkat lain lewat realtime.</li>
+            <li>Data akun dan password tidak ikut diekspor.</li>
           </ul>
           <div className="aksi-baris" style={{ marginTop: '14px' }}>
             <button type="button" className="tombol tombol-kecil" onClick={unduh}>
               Ekspor data JSON
             </button>
-            <button
-              type="button"
-              className="tombol tombol-kecil tombol-garis"
-              onClick={pilihBerkas}
-              disabled={sibuk}
-            >
-              Impor JSON
-            </button>
-            <input
-              ref={berkas}
-              type="file"
-              accept=".json,application/json"
-              className="berkas-sembunyi"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={imporBerkas}
-            />
           </div>
         </Panel>
       </div>
 
       <Panel
-        judul="Reset data"
-        keterangan="Kembali ke data contoh awal, dua belas pesanan dan delapan panen."
+        judul="Tentang versi beta"
+        keterangan="Beta tertutup, data contoh di server."
       >
-        <p className="catatan-bawah" style={{ marginTop: 0 }}>
-          Reset berguna sebelum presentasi atau saat mencoba alur dari awal. Akun dan password tidak
-          ikut direset. Data yang sudah diekspor tidak terpengaruh.
-        </p>
-        {!tanya ? (
-          <button type="button" className="tombol" onClick={() => setTanya(true)}>
-            Reset data
-          </button>
-        ) : (
-          <div className="konfirmasi" role="alertdialog" aria-labelledby="judul-reset">
-            <p id="judul-reset">Hapus semua perubahan dan kembalikan data contoh awal?</p>
-            <div className="aksi-baris">
-              <button type="button" className="tombol tombol-utama tombol-kecil" onClick={reset}>
-                Ya, reset sekarang
-              </button>
-              <button
-                type="button"
-                className="tombol tombol-kecil"
-                onClick={() => setTanya(false)}
-              >
-                Batal
-              </button>
-            </div>
-          </div>
-        )}
-      </Panel>
-
-      <Panel judul="Tentang versi beta" keterangan="Beta tertutup, data contoh.">
         <div className="dua-kolom dua-kolom-teks">
           <div>
             <h3>Yang sudah berjalan</h3>
             <p>
-              Empat peran dengan login email dan password: petani, FnB, admin, dan kurir. Katalog
-              dengan pencarian dan filter, pre-order dengan batas volume, verifikasi beralasan,
-              penugasan kurir dengan kapasitas, serah terima dengan bukti, rute harian, serta
-              dashboard yang dihitung dari data.
+              Empat peran dengan login Supabase: petani, FnB, admin, dan kurir. Katalog,
+              pre-order dengan validasi stok di server, verifikasi, penugasan kurir dengan
+              cek kapasitas, serah terima dengan bukti, rute harian, dan dashboard.
             </p>
             <p>
-              Semua perubahan disimpan ke IndexedDB dengan jeda 300 ms, disinkronkan antar tab
-              lewat BroadcastChannel, dan pulih saat halaman dimuat ulang.
+              Semua perubahan masuk ke Postgres, dicek RLS dan RPC, lalu disinkronkan ke
+              perangkat lain lewat Supabase Realtime.
             </p>
           </div>
           <div>
             <h3>Yang belum ada</h3>
             <p>
-              Backend server, sinkronisasi antar perangkat, pembayaran, notifikasi, peta, dan
-              integrasi logistik nyata. Login di sini adalah gerbang peran, bukan keamanan
-              server-side.
+              Pembayaran, notifikasi, peta, integrasi logistik nyata, dan isolasi data per
+              akun yang lebih ketat. Foto bukti disimpan di bucket publik agar mudah dipakai
+              pada versi demo.
             </p>
             <p>
-              Setiap perubahan ditulis ke IndexedDB dengan jeda singkat. Indikator
-              &quot;Tersimpan di peramban ini&quot; di header menandakan penulisan terakhir berhasil.
               Versi ini ditujukan untuk uji alur, bukan untuk operasi harian.
             </p>
           </div>
@@ -485,8 +404,8 @@ export default function Pengaturan({ state, aksi }) {
       </Panel>
 
       <Kosong
-        judul="Butuh data dari nol?"
-        lanjut="Gunakan tombol Reset data di atas. Aplikasi akan kembali ke delapan baris panen dan dua belas pesanan contoh, termasuk dua pengiriman yang sedang berjalan."
+        judul="Data dipakai bersama"
+        lanjut="Semua akun membaca data yang sama dari server. Perubahan yang Diji Sayang lakukan akan muncul di perangkat lain tanpa reload."
       />
     </>
   );

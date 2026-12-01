@@ -1,8 +1,63 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { STATUS, TAHAP, dataAwal, sinkronTanaman } from './data.js';
-import { bacaState, impor as imporData, tulisState } from './backend/lokal.js';
+import { STATUS } from './data.js';
+import { supabase, unggahBukti } from './backend/supabase.js';
+import { useSesi } from './auth.jsx';
 
-const waktu = () => new Date().toISOString();
+const KOSONG = {
+  tanaman: [],
+  pesanan: [],
+  kurir: [],
+  peranAktif: 'admin',
+  kurirAktif: 'K-01',
+};
+
+function petaTanaman(t) {
+  return {
+    id: t.id,
+    petaniId: t.petani_id,
+    petani: t.petani,
+    komoditas: t.komoditas,
+    grade: t.grade,
+    volume: Number(t.volume),
+    hargaPlatform: Number(t.harga_platform),
+    hargaTengkulak: Number(t.harga_tengkulak),
+    tanggalPanen: t.tanggal_panen,
+    jendela: t.jendela,
+    asalKebun: t.asal_kebun,
+    catatan: t.catatan,
+    status: t.status,
+  };
+}
+
+function petaPesanan(p) {
+  return {
+    id: p.id,
+    tanamanId: p.tanaman_id,
+    komoditas: p.komoditas,
+    grade: p.grade,
+    fnbId: p.fnb_id,
+    fnb: p.fnb,
+    volume: Number(p.volume),
+    nilai: Number(p.nilai),
+    komisi: Number(p.komisi),
+    bagianPetani: Number(p.bagian_petani),
+    perkiraanTiba: p.perkiraan_tiba,
+    status: p.status,
+    kurirId: p.kurir_id || '',
+    kurir: p.kurir || '',
+    jadwalBerangkat: p.jadwal_berangkat || '',
+    urutanRute: p.urutan_rute || 0,
+    tahapKurir: p.tahap_kurir,
+    bukti: p.bukti,
+    buktiFnb: p.bukti_fnb,
+    alasanGagal: p.alasan_gagal || '',
+    alasanBatal: p.alasan_batal || '',
+    catatanFnb: p.catatan_fnb || '',
+    klaim: p.klaim,
+    jejak: Array.isArray(p.jejak) ? p.jejak : [],
+    jejakKurir: Array.isArray(p.jejak_kurir) ? p.jejak_kurir : [],
+  };
+}
 
 function urutkanRute(pesanan) {
   const grup = {};
@@ -23,326 +78,217 @@ function urutkanRute(pesanan) {
   return pesanan.map((p) => (urutan[p.id] ? { ...p, urutanRute: urutan[p.id] } : p));
 }
 
+async function muatData() {
+  const [kurir, tanaman, pesanan] = await Promise.all([
+    supabase.from('kurir').select('*').order('id'),
+    supabase.from('tanaman').select('*').order('id'),
+    supabase.from('pesanan').select('*').order('id'),
+  ]);
+
+  for (const hasil of [kurir, tanaman, pesanan]) {
+    if (hasil.error) throw new Error(hasil.error.message);
+  }
+
+  return {
+    tanaman: (tanaman.data || []).map(petaTanaman),
+    pesanan: urutkanRute((pesanan.data || []).map(petaPesanan)),
+    kurir: (kurir.data || []).map((k) => ({ ...k, aktif: k.aktif !== false })),
+  };
+}
+
 export function useSimpanan() {
-  const [state, setState] = useState(dataAwal);
+  const { saya, siap: sesiSiap } = useSesi();
+  const [state, setState] = useState(KOSONG);
   const [tersimpan, setTersimpan] = useState('');
+  const [galat, setGalat] = useState('');
   const [siap, setSiap] = useState(false);
   const jedaBersih = useRef(null);
-  const kanal = useRef(null);
-  const abaikan = useRef(false);
-  const kotor = useRef(false);
-  const antre = useRef(Promise.resolve());
+  const jedaMuat = useRef(null);
   const versi = useRef(0);
 
-  useEffect(() => {
-    let batal = false;
-    bacaState()
-      .then((isi) => {
-        if (batal) return;
-        abaikan.current = true;
-        setState(isi);
-        setSiap(true);
-      })
-      .catch(() => {
-        if (batal) return;
-        setTersimpan('Gagal membaca data dari peramban');
-        setSiap(true);
+  const muatUlang = useCallback(async () => {
+    if (!saya) {
+      setState(KOSONG);
+      return;
+    }
+    const ini = versi.current + 1;
+    versi.current = ini;
+    try {
+      const isi = await muatData();
+      if (ini !== versi.current) return;
+      setState({
+        ...isi,
+        peranAktif: saya.peran,
+        kurirAktif: saya.kurirId || 'K-01',
       });
+      setGalat('');
+    } catch (e) {
+      setGalat(e.message || 'Gagal memuat data dari server.');
+    }
+  }, [saya]);
+
+  useEffect(() => {
+    if (!sesiSiap) return undefined;
+    if (!saya) {
+      setState(KOSONG);
+      setSiap(true);
+      return undefined;
+    }
+    let batal = false;
+    setSiap(false);
+    muatUlang().finally(() => {
+      if (!batal) setSiap(true);
+    });
     return () => {
       batal = true;
     };
-  }, []);
+  }, [saya, sesiSiap, muatUlang]);
 
   useEffect(() => {
-    if (!siap) return undefined;
-    try {
-      kanal.current = new BroadcastChannel('panenlangsung');
-    } catch (e) {
-      kanal.current = null;
-    }
-    if (!kanal.current) return undefined;
-
-    kanal.current.onmessage = async (pesan) => {
-      if (!pesan.data || pesan.data.jenis !== 'state') return;
-      try {
-        const isi = await bacaState();
-        versi.current += 1;
-        kotor.current = false;
-        abaikan.current = true;
-        setState(isi);
-        setTersimpan('Diperbarui dari tab lain');
-        clearTimeout(jedaBersih.current);
-        jedaBersih.current = setTimeout(() => setTersimpan(''), 2600);
-      } catch (e) {
-        /* tab lain menulis data yang belum bisa dibaca, biarkan */
-      }
+    if (!saya) return undefined;
+    const berubah = () => {
+      clearTimeout(jedaMuat.current);
+      jedaMuat.current = setTimeout(() => {
+        muatUlang();
+      }, 250);
     };
+    const kanal = supabase
+      .channel('panenlangsung')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'tanaman' }, berubah)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'pesanan' }, berubah)
+      .subscribe();
 
     return () => {
-      if (kanal.current) {
-        kanal.current.onmessage = null;
-        kanal.current.close();
-        kanal.current = null;
-      }
+      clearTimeout(jedaMuat.current);
+      supabase.removeChannel(kanal);
     };
-  }, [siap]);
+  }, [saya, muatUlang]);
 
-  useEffect(() => {
-    if (!siap) return undefined;
-    if (abaikan.current) {
-      abaikan.current = false;
-      return undefined;
-    }
-
-    const ini = versi.current + 1;
-    versi.current = ini;
-    kotor.current = true;
-    setTersimpan('Menyimpan…');
-
-    antre.current = antre.current
-      .catch(() => undefined)
-      .then(() => {
-        if (ini !== versi.current) return undefined;
-        return tulisState(state);
-      })
-      .then(() => {
-        if (ini !== versi.current) return;
-        kotor.current = false;
-        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
-        setTersimpan('Tersimpan di peramban ini');
+  const jalankan = useCallback(
+    async (nama, param) => {
+      if (!saya) {
+        setGalat('Sesi berakhir. Silakan masuk lagi.');
+        return false;
+      }
+      setTersimpan('Menyimpan…');
+      setGalat('');
+      try {
+        const { error } = await supabase.rpc(nama, param);
+        if (error) throw new Error(error.message);
+        await muatUlang();
+        setTersimpan('Tersimpan di server');
         clearTimeout(jedaBersih.current);
         jedaBersih.current = setTimeout(() => setTersimpan(''), 2600);
-      })
-      .catch(() => {
-        if (ini === versi.current) setTersimpan('Gagal menyimpan');
-      });
-
-    return undefined;
-  }, [state, siap]);
-
-  useEffect(() => {
-    if (!siap) return undefined;
-
-    const simpanDarurat = () => {
-      if (!kotor.current) return;
-      try {
-        window.localStorage.setItem(
-          'panenlangsung:darurat',
-          JSON.stringify({ waktu: new Date().toISOString(), state })
-        );
-        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
+        return true;
       } catch (e) {
-        /* kuota localStorage penuh: tidak ada yang bisa dilakukan */
+        setTersimpan('Gagal menyimpan');
+        setGalat(e.message || 'Gagal menyimpan perubahan.');
+        window.alert(e.message || 'Gagal menyimpan perubahan.');
+        return false;
       }
-    };
+    },
+    [saya, muatUlang]
+  );
 
-    const saatSembunyi = () => {
-      if (document.visibilityState === 'hidden') simpanDarurat();
-    };
-
-    window.addEventListener('pagehide', simpanDarurat);
-    document.addEventListener('visibilitychange', saatSembunyi);
-    return () => {
-      window.removeEventListener('pagehide', simpanDarurat);
-      document.removeEventListener('visibilitychange', saatSembunyi);
-    };
-  }, [state, siap]);
-
-  const ubah = useCallback((fn) => {
-    setState((lama) => sinkronTanaman(fn(lama)));
-  }, []);
-
-  const aksi = useMemo(() => {
-    const ubahPesanan = (id, fn) =>
-      ubah((s) => ({
-        ...s,
-        pesanan: urutkanRute(s.pesanan.map((p) => (p.id === id ? fn(p) : p))),
-      }));
-
-    return {
-      setPeran: (peranAktif) => ubah((s) => ({ ...s, peranAktif })),
-
-      setKurirAktif: (kurirAktif) => ubah((s) => ({ ...s, kurirAktif })),
-
+  const aksi = useMemo(
+    () => ({
       tambahTanaman: (baru) =>
-        ubah((s) => {
-          const nomor = s.tanaman.length + 1;
-          return {
-            ...s,
-            tanaman: [
-              { ...baru, id: `T-${String(nomor).padStart(2, '0')}`, status: STATUS.TERSEDIA },
-              ...s.tanaman,
-            ],
-          };
+        jalankan('tambah_tanaman', {
+          p_komoditas: baru.komoditas,
+          p_grade: baru.grade,
+          p_volume: Number(baru.volume),
+          p_harga_platform: Number(baru.hargaPlatform),
+          p_harga_tengkulak: Number(baru.hargaTengkulak),
+          p_tanggal_panen: baru.tanggalPanen,
+          p_jendela: baru.jendela || '',
+          p_asal_kebun: baru.asalKebun || '',
+          p_catatan: baru.catatan || '',
         }),
 
       buatPesanan: (baru) =>
-        ubah((s) => {
-          const nomor = s.pesanan.length + 1;
-          return {
-            ...s,
-            pesanan: [
-              ...s.pesanan,
-              {
-                ...baru,
-                id: `P-${String(nomor).padStart(2, '0')}`,
-                status: STATUS.MENUNGGU,
-                kurirId: '',
-                kurir: '',
-                jadwalBerangkat: '',
-                urutanRute: 0,
-                tahapKurir: TAHAP.BELUM,
-                bukti: null,
-                buktiFnb: null,
-                alasanGagal: '',
-                alasanBatal: '',
-                jejak: [{ status: STATUS.MENUNGGU, waktu: waktu() }],
-                jejakKurir: [],
-              },
-            ],
-          };
+        jalankan('buat_pesanan', {
+          p_tanaman_id: baru.tanamanId,
+          p_volume: Number(baru.volume),
+          p_catatan: baru.catatanFnb || '',
         }),
 
-      verifikasi: (id) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          status: STATUS.DIVERIFIKASI,
-          jejak: [...p.jejak, { status: STATUS.DIVERIFIKASI, waktu: waktu() }],
-        })),
+      verifikasi: (id) => jalankan('verifikasi_pesanan', { p_id: id }),
 
       tolak: (id, alasan) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          status: STATUS.DIBATALKAN,
-          alasanBatal: alasan,
-          jejak: [...p.jejak, { status: STATUS.DIBATALKAN, waktu: waktu(), catatan: alasan }],
-        })),
+        jalankan('tolak_pesanan', { p_id: id, p_alasan: alasan }),
 
-      tugaskanKurir: (id, { kurirId, kurirNama, jadwal, catatan }) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          status: STATUS.BERANGKAT,
-          kurirId,
-          kurir: kurirNama,
-          jadwalBerangkat: jadwal,
-          tahapKurir: TAHAP.DITUGASKAN,
-          jejak: [...p.jejak, { status: STATUS.BERANGKAT, waktu: waktu() }],
-          jejakKurir: [
-            ...p.jejakKurir,
-            { tahap: TAHAP.DITUGASKAN, waktu: waktu(), catatan: catatan || kurirNama },
-          ],
-        })),
-
-      ubahTahapKurir: (id, tahap, catatan) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          tahapKurir: tahap,
-          jejakKurir: [...p.jejakKurir, { tahap, waktu: waktu(), catatan: catatan || '' }],
-        })),
-
-      selesaikanAntar: (id, bukti) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          status: STATUS.TIBA,
-          tahapKurir: TAHAP.TERKIRIM,
-          bukti,
-          jejak: [...p.jejak, { status: STATUS.TIBA, waktu: waktu() }],
-          jejakKurir: [
-            ...p.jejakKurir,
-            {
-              tahap: TAHAP.TERKIRIM,
-              waktu: waktu(),
-              catatan: `Diterima ${bukti.penerima}`,
-            },
-          ],
-        })),
-
-      catatBuktiFnb: (id, buktiFnb) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          buktiFnb,
-          jejak: [
-            ...p.jejak,
-            { status: p.status, waktu: waktu(), catatan: 'FnB mencatat bukti terima' },
-          ],
-        })),
-
-      gagalAntar: (id, alasan) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          tahapKurir: TAHAP.GAGAL,
-          alasanGagal: alasan,
-          jejakKurir: [...p.jejakKurir, { tahap: TAHAP.GAGAL, waktu: waktu(), catatan: alasan }],
-        })),
-
-      tandaiTiba: (id) =>
-        ubahPesanan(id, (p) => {
-          const sekarang = waktu();
-          const sudahTerkirim = p.tahapKurir === TAHAP.TERKIRIM;
-          return {
-            ...p,
-            status: STATUS.TIBA,
-            tahapKurir: TAHAP.TERKIRIM,
-            bukti:
-              p.bukti || {
-                penerima: 'Ditutup admin',
-                catatan: 'Bukti serah terima tidak tercatat',
-                waktu: sekarang,
-              },
-            jejak: [...p.jejak, { status: STATUS.TIBA, waktu: sekarang }],
-            jejakKurir: sudahTerkirim
-              ? p.jejakKurir
-              : [
-                  ...p.jejakKurir,
-                  { tahap: TAHAP.TERKIRIM, waktu: sekarang, catatan: 'Ditutup admin' },
-                ],
-          };
+      tugaskanKurir: (id, data) =>
+        jalankan('tugaskan_kurir', {
+          p_id: id,
+          p_kurir_id: data.kurirId,
+          p_jadwal: data.jadwal,
+          p_catatan: data.catatan || '',
         }),
 
-      batalkanSetelahJalan: (id, alasan) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          status: STATUS.DIBATALKAN,
-          alasanBatal: alasan,
-          jejak: [...p.jejak, { status: STATUS.DIBATALKAN, waktu: waktu(), catatan: alasan }],
-        })),
+      ubahTahapKurir: (id, tahap, catatan) =>
+        jalankan('ubah_tahap_kurir', {
+          p_id: id,
+          p_tahap: tahap,
+          p_catatan: catatan || '',
+        }),
 
-      ajukanKlaim: (id, klaim) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          klaim: {
-            ...klaim,
-            waktu: waktu(),
-            status: 'menunggu',
-          },
-        })),
-
-      putuskanKlaim: (id, keputusan, catatan) =>
-        ubahPesanan(id, (p) => ({
-          ...p,
-          klaim: p.klaim
-            ? {
-                ...p.klaim,
-                status: keputusan,
-                keputusan: catatan || '',
-                waktuKeputusan: waktu(),
-              }
-            : null,
-        })),
-
-      impor: async (teks) => {
-        const isi = await imporData(teks);
-        versi.current += 1;
-        kotor.current = false;
-        abaikan.current = true;
-        setState(isi);
-        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
-        return isi;
+      selesaikanAntar: async (id, bukti) => {
+        try {
+          const foto = await unggahBukti(id, 'kurir', bukti.foto);
+          return await jalankan('selesaikan_antar', {
+            p_id: id,
+            p_penerima: bukti.penerima,
+            p_catatan: bukti.catatan || '',
+            p_foto: foto,
+          });
+        } catch (e) {
+          setGalat(e.message);
+          window.alert(e.message);
+          return false;
+        }
       },
 
-      reset: () => setState(dataAwal()),
-    };
-  }, [ubah]);
+      catatBuktiFnb: async (id, bukti) => {
+        try {
+          const foto = await unggahBukti(id, 'fnb', bukti.foto);
+          return await jalankan('catat_bukti_fnb', {
+            p_id: id,
+            p_penerima: bukti.penerima,
+            p_catatan: bukti.catatan || '',
+            p_foto: foto,
+          });
+        } catch (e) {
+          setGalat(e.message);
+          window.alert(e.message);
+          return false;
+        }
+      },
 
-  return { state, aksi, tersimpan, siap };
+      gagalAntar: (id, alasan) =>
+        jalankan('gagal_antar', { p_id: id, p_alasan: alasan }),
+
+      tandaiTiba: (id) => jalankan('tandai_tiba', { p_id: id }),
+
+      batalkanSetelahJalan: (id, alasan) =>
+        jalankan('batalkan_setelah_jalan', { p_id: id, p_alasan: alasan }),
+
+      ajukanKlaim: (id, klaim) =>
+        jalankan('ajukan_klaim', {
+          p_id: id,
+          p_jenis: klaim.jenis,
+          p_berat: Number(klaim.berat) || 0,
+          p_catatan: klaim.catatan,
+        }),
+
+      putuskanKlaim: (id, keputusan, catatan) =>
+        jalankan('putuskan_klaim', {
+          p_id: id,
+          p_keputusan: keputusan,
+          p_catatan: catatan || '',
+        }),
+    }),
+    [jalankan]
+  );
+
+  return { state, aksi, tersimpan, siap, galat };
 }

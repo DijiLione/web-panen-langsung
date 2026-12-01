@@ -289,7 +289,7 @@ export default function Landing() {
               </a>
             </div>
             <p className="hero-catatan">
-              Empat peran. Login akun simulasi. Data contoh tersimpan di peramban ini.
+              Empat peran. Login akun simulasi. Data contoh tersimpan di server.
             </p>
           </div>
 
@@ -706,7 +706,7 @@ export default function Landing() {
               <Ikon nama="panah" ukuran={16} />
             </a>
             <p className="hero-catatan">
-              Tanpa server. Masuk dengan akun simulasi, data contoh bisa direset dari Pengaturan.
+              Data tersinkron di server. Masuk dengan akun simulasi.
             </p>
           </div>
         </div>
