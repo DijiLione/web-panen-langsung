@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { PERAN } from './data.js';
+import { PERAN, dataAwal } from './data.js';
 import { useSimpanan } from './store.js';
 import { useSesi } from './auth.jsx';
 import Landing from './Landing.jsx';
@@ -57,7 +57,7 @@ function Memuat({ teks = 'Memuat data PanenLangsung…' }) {
 }
 
 export default function App() {
-  const { state, aksi, tersimpan, siap } = useSimpanan();
+  const { state, aksi, tersimpan, siap, galat } = useSimpanan();
   const { saya, siap: sesiSiap } = useSesi();
   const [alamat, setAlamat] = useState(() => window.location.hash);
   const rute = ruteDari(alamat);
@@ -93,15 +93,16 @@ export default function App() {
     if (saya) return <Memuat teks="Mengalihkan ke aplikasi…" />;
     return <Login />;
   }
-  if (rute === 'intro') return <Intro state={state} />;
+  if (rute === 'intro') return <Intro state={state.tanaman.length ? state : dataAwal()} />;
   if (rute === 'app') {
     if (!saya) return <Memuat teks="Mengalihkan ke halaman masuk…" />;
-    return <Ruang state={state} aksi={aksi} tersimpan={tersimpan} />;
+    if (!state.kurir.length) return <Memuat teks="Memuat data dari server…" />;
+    return <Ruang state={state} aksi={aksi} tersimpan={tersimpan} galat={galat} />;
   }
   return <Landing />;
 }
 
-function Ruang({ state, aksi, tersimpan }) {
+function Ruang({ state, aksi, tersimpan, galat }) {
   const { saya, keluar } = useSesi();
   const peran = saya.peran;
   const infoPeran = PERAN.find((p) => p.id === peran) || PERAN[2];
@@ -256,6 +257,11 @@ function Ruang({ state, aksi, tersimpan }) {
         </header>
 
         <main className="utama" id="konten">
+          {galat ? (
+            <p className="galat" role="alert">
+              {galat}
+            </p>
+          ) : null}
           {tur && tabAktif !== 'panduan' ? <Tur peran={peran} onTutup={tutupTur} /> : null}
           {tabAktif === 'panen' ? <Panen state={state} aksi={aksi} /> : null}
           {tabAktif === 'katalog' ? (
@@ -306,7 +312,7 @@ function Ruang({ state, aksi, tersimpan }) {
         <footer className="kaki">
           <span>PanenLangsung beta tertutup</span>
           <span>
-            Data contoh, tersimpan di peramban ini. Akun mengatur peran, bukan keamanan server.
+            Data contoh, tersimpan di server dan tersinkron antar perangkat. Hak akses dicek di server.
           </span>
         </footer>
       </div>

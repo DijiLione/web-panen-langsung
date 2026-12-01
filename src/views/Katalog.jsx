@@ -182,7 +182,7 @@ export default function Katalog({ state, peran, onPesan }) {
 
       <p className="catatan-bawah">
         Cara hitung: bagian petani = harga platform x 85%. Selisih = bagian petani dikurangi harga
-        tengkulak. Semua baris di atas berasal dari data contoh di peramban ini.
+        tengkulak. Semua baris di atas berasal dari data contoh di server.
       </p>
     </>
   );

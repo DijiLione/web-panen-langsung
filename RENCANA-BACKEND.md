@@ -1,3 +1,6 @@
+> Catatan 1 Desember 2026: backend IndexedDB di dokumen ini sudah digantikan oleh Supabase.
+> Dokumen disimpan sebagai catatan historis. Lihat README untuk arsitektur yang dipakai.
+
 # Rencana: Login + Penyimpanan Lokal (tanpa VPS)
 
 Status: **selesai dieksekusi**

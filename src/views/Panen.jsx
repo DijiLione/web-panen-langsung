@@ -15,6 +15,7 @@ import {
 } from '../data.js';
 import { Grade, Kepala, Kpi, Kosong, Panel, Progres, Status } from '../ui.jsx';
 import { Medan } from './bersama.jsx';
+import { useSesi } from '../auth.jsx';
 
 const kosongForm = {
   komoditas: '',
@@ -30,7 +31,8 @@ const kosongForm = {
 };
 
 export default function Panen({ state, aksi }) {
-  const [form, setForm] = useState(kosongForm);
+  const { saya } = useSesi();
+  const [form, setForm] = useState(() => ({ ...kosongForm, petani: saya?.nama || '' }));
   const [galat, setGalat] = useState({});
   const [sukses, setSukses] = useState('');
   const [tengkulakOtomatis, setTengkulakOtomatis] = useState(true);
@@ -101,7 +103,7 @@ export default function Panen({ state, aksi }) {
       petani: form.petani.trim(),
       catatan: form.catatan.trim(),
     });
-    setForm({ ...kosongForm, tanggalPanen: form.tanggalPanen, petani: form.petani });
+    setForm({ ...kosongForm, tanggalPanen: form.tanggalPanen, petani: saya?.nama || '' });
     setTengkulakOtomatis(true);
     setSukses(`${form.komoditas.trim()} terpasang dan langsung masuk katalog FnB.`);
   };
@@ -275,12 +277,17 @@ export default function Panen({ state, aksi }) {
               />
             </Medan>
 
-            <Medan id="petani" label="Petani atau kelompok tani" galat={galat.petani}>
+            <Medan
+              id="petani"
+              label="Petani (akun)"
+              galat={galat.petani}
+              petunjuk="Mengikuti akun yang sedang masuk."
+            >
               <input
                 id="petani"
                 value={form.petani}
-                onChange={ubah('petani')}
-                placeholder="Kelompok Tani Sumber Rejeki"
+                readOnly
+                placeholder="Nama akun"
                 aria-invalid={galat.petani ? 'true' : undefined}
                 aria-describedby={galat.petani ? 'galat-petani' : undefined}
               />

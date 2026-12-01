@@ -11,10 +11,12 @@ import {
 import { Grade, Kepala, Kosong, Panel } from '../ui.jsx';
 import { Medan } from './bersama.jsx';
 import Cutoff from '../Cutoff.jsx';
+import { useSesi } from '../auth.jsx';
 
 export default function PreOrder({ state, aksi, pilihan, setPilihan, onLihatPesanan }) {
+  const { saya } = useSesi();
   const [volume, setVolume] = useState('');
-  const [fnb, setFnb] = useState('');
+  const [fnb, setFnb] = useState(saya?.nama || '');
   const [catatan, setCatatan] = useState('');
   const [galat, setGalat] = useState({});
   const [sukses, setSukses] = useState('');
@@ -115,15 +117,17 @@ export default function PreOrder({ state, aksi, pilihan, setPilihan, onLihatPesa
                 />
               </Medan>
 
-              <Medan id="fnb" label="Nama bisnis FnB" galat={galat.fnb}>
+              <Medan
+                id="fnb"
+                label="Nama bisnis FnB (akun)"
+                galat={galat.fnb}
+                petunjuk="Mengikuti akun yang sedang masuk."
+              >
                 <input
                   id="fnb"
                   value={fnb}
-                  onChange={(e) => {
-                    setFnb(e.target.value);
-                    setGalat((g) => ({ ...g, fnb: undefined }));
-                  }}
-                  placeholder="Dapur Bu Sartika"
+                  readOnly
+                  placeholder="Nama akun"
                   aria-invalid={galat.fnb ? 'true' : undefined}
                   aria-describedby={galat.fnb ? 'galat-fnb' : undefined}
                 />
