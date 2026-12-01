@@ -18,6 +18,7 @@ function indeksTahap(tahap) {
 export default function Kurir({ state, aksi, kurirAktif }) {
   const [ambil, setAmbil] = useState({});
   const [galat, setGalat] = useState({});
+  const [memproses, setMemproses] = useState({});
   const [lihat, setLihat] = useState(null);
 
   const kurir = state.kurir.find((k) => k.id === kurirAktif) || state.kurir[0];
@@ -54,11 +55,16 @@ export default function Kurir({ state, aksi, kurirAktif }) {
   };
 
   const pilihFoto = async (p, file) => {
+    if (!file) return;
+    setMemproses((m) => ({ ...m, [p.id]: true }));
+    setGalat((g) => ({ ...g, [p.id]: undefined }));
     try {
       const data = await bacaGambar(file);
       ubahBukti(p.id, 'foto', data);
     } catch (e) {
       setGalat((g) => ({ ...g, [p.id]: e.message }));
+    } finally {
+      setMemproses((m) => ({ ...m, [p.id]: false }));
     }
   };
 
@@ -101,6 +107,7 @@ export default function Kurir({ state, aksi, kurirAktif }) {
             {tugas.map((p) => {
               const b = ambil[p.id] || {};
               const g = galat[p.id];
+              const sedangFoto = !!memproses[p.id];
               const aktif = indeksTahap(p.tahapKurir);
               return (
                 <article className="tugas-kartu" key={p.id}>
@@ -214,12 +221,14 @@ export default function Kurir({ state, aksi, kurirAktif }) {
                             id={`foto-${p.id}`}
                             type="file"
                             accept="image/*"
+                            disabled={sedangFoto}
                             onChange={(e) => pilihFoto(p, e.target.files?.[0])}
                           />
                         )}
                         <p className="petunjuk">
-                          Wajib. Foto dari kamera atau galeri, otomatis dikecilkan sebelum
-                          disimpan.
+                          {sedangFoto
+                            ? 'Memproses foto… tunggu sebentar sebelum menyelesaikan antar.'
+                            : 'Wajib. Foto dari kamera atau galeri, otomatis dikecilkan sebelum disimpan.'}
                         </p>
                       </div>
 
@@ -238,8 +247,9 @@ export default function Kurir({ state, aksi, kurirAktif }) {
                           type="button"
                           className="tombol tombol-utama tombol-kecil"
                           onClick={() => selesaikan(p)}
+                          disabled={sedangFoto}
                         >
-                          Selesaikan antar
+                          {sedangFoto ? 'Menunggu foto…' : 'Selesaikan antar'}
                         </button>
                         <button
                           type="button"

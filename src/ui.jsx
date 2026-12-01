@@ -1,5 +1,29 @@
 import { GRADE, LABEL, STATUS, TAHAP, formatTanggal, formatJam, formatWaktu } from './data.js';
 
+export function Merek({ terang }) {
+  return (
+    <a className={`merek ${terang ? 'merek-terang' : ''}`} href="#/">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        <path
+          d="M12 21c0-6 3-9.5 8-10-0.5 6-3.5 9.5-8 10Z"
+          fill="#34d3a3"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M12 21C12 14 9 10.5 4 10c0.5 6 3.5 10 8 11Z"
+          fill="#f3f0df"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+      <span>PanenLangsung</span>
+    </a>
+  );
+}
+
 export function Ikon({ nama, ukuran = 18 }) {
   const p = {
     width: ukuran,

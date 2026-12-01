@@ -67,6 +67,33 @@ export const PERAN = [
   },
 ];
 
+export const PASSWORD_AWAL = 'panen123';
+export const SANDI_MIN = 6;
+
+export const AKUN_AWAL = [
+  {
+    email: 'petani@panenlangsung.id',
+    peran: 'petani',
+    nama: 'Kelompok Tani Sumber Rejeki',
+  },
+  {
+    email: 'fnb@panenlangsung.id',
+    peran: 'fnb',
+    nama: 'Dapur Bu Sartika',
+  },
+  {
+    email: 'admin@panenlangsung.id',
+    peran: 'admin',
+    nama: 'Admin Operasi',
+  },
+  {
+    email: 'kurir@panenlangsung.id',
+    peran: 'kurir',
+    nama: 'Asep Saepudin',
+    kurirId: 'K-01',
+  },
+];
+
 const pad = (n) => String(n).padStart(2, '0');
 
 export function isoLokal(d) {
