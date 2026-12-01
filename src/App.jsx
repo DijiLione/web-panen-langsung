@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { PERAN } from './data.js';
 import { useSimpanan } from './store.js';
+import { useSesi } from './auth.jsx';
 import Landing from './Landing.jsx';
 import Intro from './Intro.jsx';
+import Login from './Login.jsx';
 import Dokumen from './Dokumen.jsx';
 import Tur from './Tur.jsx';
-import { Beta, Ikon } from './ui.jsx';
+import { Beta, Ikon, Merek } from './ui.jsx';
 import Panen from './views/Panen.jsx';
 import Katalog from './views/Katalog.jsx';
 import PreOrder from './views/PreOrder.jsx';
@@ -39,65 +41,41 @@ const TAB_PERAN = {
   kurir: ['tugas', 'rute', 'panduan'],
 };
 
-function Merek() {
+function ruteDari(hash) {
+  if (!hash || hash === '#' || hash === '#/') return 'landing';
+  const bersih = hash.replace(/^#\/?/, '').split('/')[0];
+  return bersih || 'landing';
+}
+
+function Memuat({ teks = 'Memuat data PanenLangsung…' }) {
   return (
-    <a className="merek" href="#/">
-      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-        <path
-          d="M12 21c0-6 3-9.5 8-10-0.5 6-3.5 9.5-8 10Z"
-          fill="#34d3a3"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M12 21C12 14 9 10.5 4 10c0.5 6 3.5 10 8 11Z"
-          fill="#f3f0df"
-          stroke="currentColor"
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span>PanenLangsung</span>
-    </a>
+    <div className="memuat" role="status" aria-live="polite">
+      <Merek />
+      <p>{teks}</p>
+    </div>
   );
 }
 
 export default function App() {
-  const { state, aksi, tersimpan } = useSimpanan();
+  const { state, aksi, tersimpan, siap } = useSimpanan();
+  const { saya, siap: sesiSiap } = useSesi();
   const [alamat, setAlamat] = useState(() => window.location.hash);
-  const [mode, setMode] = useState(() =>
-    window.location.hash.startsWith('#/app') ? 'app' : 'landing'
-  );
-  const [tab, setTab] = useState('dashboard');
-  const [pilihan, setPilihan] = useState('');
-  const [pintu, setPintu] = useState(true);
-  const [dokumen, setDokumen] = useState(null);
-  const [tur, setTur] = useState(true);
-
-  const modeApp = mode === 'app';
-  const peran = state.peranAktif;
-  const infoPeran = PERAN.find((p) => p.id === peran) || PERAN[2];
-  const daftarTab = useMemo(() => TAB_PERAN[peran] || TAB_PERAN.admin, [peran]);
-  const kurirAktif = state.kurirAktif || 'K-01';
-  const infoKurir = state.kurir.find((k) => k.id === kurirAktif) || state.kurir[0];
+  const rute = ruteDari(alamat);
 
   useEffect(() => {
-    const dengar = () => {
-      const h = window.location.hash;
-      if (h.startsWith('#/app')) setMode('app');
-      else if (h === '' || h === '#' || h === '#/') {
-        setMode('landing');
-        setPintu(true);
-      }
-      setAlamat(h);
-    };
+    const dengar = () => setAlamat(window.location.hash);
     window.addEventListener('hashchange', dengar);
     return () => window.removeEventListener('hashchange', dengar);
   }, []);
 
   useEffect(() => {
-    if (alamat.startsWith('#/app')) {
+    if (!siap || !sesiSiap) return;
+    if (rute === 'app' && !saya) window.location.hash = '#/masuk';
+    else if (rute === 'masuk' && saya) window.location.hash = '#/app';
+  }, [rute, saya, siap, sesiSiap]);
+
+  useEffect(() => {
+    if (rute === 'app' || rute === 'masuk' || rute === 'intro') {
       window.scrollTo(0, 0);
       return;
     }
@@ -107,7 +85,40 @@ export default function App() {
       return;
     }
     window.scrollTo(0, 0);
-  }, [alamat]);
+  }, [alamat, rute]);
+
+  if (!siap || !sesiSiap) return <Memuat />;
+
+  if (rute === 'masuk') {
+    if (saya) return <Memuat teks="Mengalihkan ke aplikasi…" />;
+    return <Login />;
+  }
+  if (rute === 'intro') return <Intro state={state} />;
+  if (rute === 'app') {
+    if (!saya) return <Memuat teks="Mengalihkan ke halaman masuk…" />;
+    return <Ruang state={state} aksi={aksi} tersimpan={tersimpan} />;
+  }
+  return <Landing />;
+}
+
+function Ruang({ state, aksi, tersimpan }) {
+  const { saya, keluar } = useSesi();
+  const peran = saya.peran;
+  const infoPeran = PERAN.find((p) => p.id === peran) || PERAN[2];
+  const daftarTab = useMemo(() => TAB_PERAN[peran] || TAB_PERAN.admin, [peran]);
+  const kurirAktif = saya.kurirId || state.kurir[0]?.id || 'K-01';
+  const infoKurir = state.kurir.find((k) => k.id === kurirAktif) || state.kurir[0];
+
+  const [tab, setTab] = useState(infoPeran.tabAwal);
+  const [pilihan, setPilihan] = useState('');
+  const [dokumen, setDokumen] = useState(null);
+  const [tur, setTur] = useState(() => {
+    try {
+      return !window.localStorage.getItem(`panenlangsung:tur:${peran}`);
+    } catch (e) {
+      return false;
+    }
+  });
 
   useEffect(() => {
     try {
@@ -122,34 +133,12 @@ export default function App() {
     if (!izin.includes(tab)) setTab(infoPeran.tabAwal);
   }, [daftarTab, tab, infoPeran.tabAwal]);
 
-  if (!modeApp) return <Landing />;
-
-  const ke = (id, tujuan) => {
-    const info = PERAN.find((p) => p.id === id);
-    aksi.setPeran(id);
-    setTab(tujuan || info.tabAwal);
-    setPilihan('');
+  useEffect(() => {
     window.scrollTo(0, 0);
-  };
-
-  if (pintu) {
-    return (
-      <Intro
-        state={state}
-        onMasuk={({ peran: id, tab: tujuan }) => {
-          ke(id, tujuan);
-          setPintu(false);
-        }}
-        onPanduan={() => {
-          setTab('panduan');
-          setPintu(false);
-          window.scrollTo(0, 0);
-        }}
-      />
-    );
-  }
+  }, []);
 
   const tabAktif = [...daftarTab, 'pengaturan'].includes(tab) ? tab : daftarTab[0];
+
   const tutupTur = () => {
     try {
       window.localStorage.setItem(`panenlangsung:tur:${peran}`, '1');
@@ -158,11 +147,21 @@ export default function App() {
     }
     setTur(false);
   };
-  const gantiPeran = (id) => {
+
+  const ke = (id, tujuan) => {
     const info = PERAN.find((p) => p.id === id);
-    aksi.setPeran(id);
-    setTab(info.tabAwal);
-    setPilihan('');
+    const target = tujuan || info?.tabAwal;
+    if (!target) return;
+    if (id === peran || [...daftarTab, 'pengaturan'].includes(target)) {
+      setTab(target);
+      setPilihan('');
+      window.scrollTo(0, 0);
+    }
+  };
+
+  const keluarSekarang = () => {
+    keluar();
+    window.location.hash = '#/masuk';
   };
 
   return (
@@ -179,35 +178,14 @@ export default function App() {
 
         <div className="sisi-peran">
           <p className="label-kecil">Masuk sebagai</p>
-          <div className="peran-daftar" role="group" aria-label="Pilih peran">
-            {PERAN.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                className="peran-tombol"
-                aria-pressed={peran === p.id}
-                onClick={() => gantiPeran(p.id)}
-              >
-                {p.nama}
-              </button>
-            ))}
-          </div>
-          {peran === 'kurir' ? (
-            <div className="pilih-kurir">
-              <label htmlFor="kurirAktif">Kurir aktif</label>
-              <select
-                id="kurirAktif"
-                value={kurirAktif}
-                onChange={(e) => aksi.setKurirAktif(e.target.value)}
-              >
-                {state.kurir.map((k) => (
-                  <option key={k.id} value={k.id}>
-                    {k.nama}
-                  </option>
-                ))}
-              </select>
-              <p className="label-kecil">{infoKurir.kendaraan}, {infoKurir.kapasitas} kg</p>
-            </div>
+          <p className="sisi-akun-nama">{saya.nama}</p>
+          <p className="label-kecil">
+            {infoPeran.nama} · {saya.email}
+          </p>
+          {peran === 'kurir' && infoKurir ? (
+            <p className="label-kecil">
+              {infoKurir.kendaraan}, {infoKurir.kapasitas} kg · {infoKurir.area}
+            </p>
           ) : null}
         </div>
 
@@ -240,13 +218,10 @@ export default function App() {
           <button
             type="button"
             className="tombol tombol-garis tombol-kecil"
-            onClick={() => {
-              setPintu(true);
-              window.scrollTo(0, 0);
-            }}
+            onClick={keluarSekarang}
           >
             <Ikon nama="kembali" ukuran={16} />
-            Halaman pembuka
+            Keluar akun
           </button>
           <a className="tombol tombol-garis tombol-kecil" href="#/">
             <Ikon nama="kembali" ukuran={16} />
@@ -266,15 +241,13 @@ export default function App() {
             <span className="simpan" aria-live="polite">
               {tersimpan}
             </span>
+            <span className="atas-akun">{saya.nama}</span>
             <button
               type="button"
               className="atas-tautan atas-tombol"
-              onClick={() => {
-                setPintu(true);
-                window.scrollTo(0, 0);
-              }}
+              onClick={keluarSekarang}
             >
-              Halaman pembuka
+              Keluar
             </button>
             <a className="atas-tautan" href="#/">
               Lihat landing
@@ -325,16 +298,16 @@ export default function App() {
             <Kurir state={state} aksi={aksi} kurirAktif={kurirAktif} />
           ) : null}
           {tabAktif === 'dashboard' ? <Dashboard state={state} /> : null}
-          {tabAktif === 'pengaturan' ? (
-            <Pengaturan state={state} aksi={aksi} />
-          ) : null}
+          {tabAktif === 'pengaturan' ? <Pengaturan state={state} aksi={aksi} /> : null}
           {tabAktif === 'panduan' ? <Panduan onKe={ke} /> : null}
           {tabAktif === 'pendapatan' ? <Pendapatan state={state} /> : null}
         </main>
 
         <footer className="kaki">
           <span>PanenLangsung beta tertutup</span>
-          <span>Data contoh, tersimpan di peramban ini, tanpa server dan tanpa pembayaran.</span>
+          <span>
+            Data contoh, tersimpan di peramban ini. Akun mengatur peran, bukan keamanan server.
+          </span>
         </footer>
       </div>
 

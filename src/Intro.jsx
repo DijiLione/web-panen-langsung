@@ -21,7 +21,7 @@ const jalurPetani = [
   ['Kurir ambil di kebun', 'Kamu tidak perlu mengantar ke pasar. Pendapatan tercatat per pesanan, bisa diperiksa kapan saja.'],
 ];
 
-export default function Intro({ state, onMasuk, onPanduan }) {
+export default function Intro({ state }) {
   const pesanan = state.pesanan.length;
   const panen = state.tanaman.length;
 
@@ -50,6 +50,9 @@ export default function Intro({ state, onMasuk, onPanduan }) {
           </a>
           <div className="pintu-atas-kanan">
             <Beta kecil />
+            <a className="pintu-tautan" href="#/masuk">
+              Masuk
+            </a>
           </div>
         </div>
       </header>
@@ -70,17 +73,13 @@ export default function Intro({ state, onMasuk, onPanduan }) {
             yang sama. Satu data, dua sisi yang bisa saling memeriksa.
           </p>
           <div className="pintu-aksi">
-            <button
-              type="button"
-              className="tombol tombol-teal tombol-besar"
-              onClick={() => onMasuk({ peran: 'admin', tab: 'dashboard' })}
-            >
-              Masuk ke dashboard
+            <a className="tombol tombol-teal tombol-besar" href="#/masuk">
+              Masuk dengan akun
               <Ikon nama="panah" ukuran={16} />
-            </button>
-            <button type="button" className="tombol tombol-garis-terang tombol-besar" onClick={onPanduan}>
+            </a>
+            <a className="tombol tombol-garis-terang tombol-besar" href="#/masuk">
               Panduan FnB dan petani
-            </button>
+            </a>
             <a className="tombol tombol-garis-terang pintu-pilihan" href="#/">
               Halaman produk
               <Ikon nama="panah" ukuran={15} />
@@ -159,14 +158,10 @@ export default function Intro({ state, onMasuk, onPanduan }) {
                   </li>
                 ))}
               </ol>
-              <button
-                type="button"
-                className="tombol tombol-utama pintu-kartu-aksi"
-                onClick={() => onMasuk({ peran: 'fnb', tab: 'katalog' })}
-              >
-                Coba sebagai FnB
+              <a className="tombol tombol-utama pintu-kartu-aksi" href="#/masuk">
+                Masuk sebagai FnB
                 <Ikon nama="panah" ukuran={16} />
-              </button>
+              </a>
             </article>
 
             <article className="pintu-kartu">
@@ -189,14 +184,10 @@ export default function Intro({ state, onMasuk, onPanduan }) {
                   </li>
                 ))}
               </ol>
-              <button
-                type="button"
-                className="tombol tombol-utama pintu-kartu-aksi"
-                onClick={() => onMasuk({ peran: 'petani', tab: 'panen' })}
-              >
-                Coba sebagai Petani
+              <a className="tombol tombol-utama pintu-kartu-aksi" href="#/masuk">
+                Masuk sebagai Petani
                 <Ikon nama="panah" ukuran={16} />
-              </button>
+              </a>
             </article>
           </div>
 
@@ -210,7 +201,7 @@ export default function Intro({ state, onMasuk, onPanduan }) {
       <footer className="pintu-kaki">
         <div className="wrap pintu-kaki-baris">
           <span>
-            Tanpa login, tanpa server. Data contoh tersimpan di peramban ini dan bisa direset dari
+            Login dengan akun simulasi. Data contoh tersimpan di peramban ini dan bisa direset dari
             Pengaturan.
           </span>
           <span>Beta 0.9 · {formatTanggal(hariIni())}</span>

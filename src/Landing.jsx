@@ -247,7 +247,7 @@ export default function Landing() {
             <a href="#peran">Peran</a>
             <a href="#faq">Tanya jawab</a>
             <a href="#tentang">Tentang</a>
-            <a className="tombol tombol-utama tombol-kecil" href="#/app">
+            <a className="tombol tombol-utama tombol-kecil" href="#/masuk">
               Buka aplikasi
             </a>
           </nav>
@@ -280,7 +280,7 @@ export default function Landing() {
               dari dua sisi, sampai nama penerima barangnya.
             </p>
             <div className="hero-aksi">
-              <a className="tombol tombol-teal" href="#/app">
+              <a className="tombol tombol-teal" href="#/masuk">
                 Buka aplikasi beta
                 <Ikon nama="panah" ukuran={16} />
               </a>
@@ -289,7 +289,7 @@ export default function Landing() {
               </a>
             </div>
             <p className="hero-catatan">
-              Empat peran. Tanpa login. Data contoh tersimpan di peramban ini.
+              Empat peran. Login akun simulasi. Data contoh tersimpan di peramban ini.
             </p>
           </div>
 
@@ -474,7 +474,7 @@ export default function Landing() {
                     </li>
                   ))}
                 </ul>
-                <a className="tombol tombol-kecil" href="#/app">
+                <a className="tombol tombol-kecil" href="#/masuk">
                   Coba sebagai {detail.nama}
                 </a>
               </div>
@@ -701,12 +701,12 @@ export default function Landing() {
             </p>
           </div>
           <div className="penutup-aksi">
-            <a className="tombol tombol-teal" href="#/app">
+            <a className="tombol tombol-teal" href="#/masuk">
               Buka aplikasi beta
               <Ikon nama="panah" ukuran={16} />
             </a>
             <p className="hero-catatan">
-              Tanpa login, tanpa server. Data contoh bisa direset dari Pengaturan.
+              Tanpa server. Masuk dengan akun simulasi, data contoh bisa direset dari Pengaturan.
             </p>
           </div>
         </div>

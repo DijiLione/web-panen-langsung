@@ -1,25 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { KUNCI, STATUS, TAHAP, dataAwal, sinkronPesanan, sinkronTanaman } from './data.js';
-
-function baca() {
-  try {
-    const mentah = window.localStorage.getItem(KUNCI);
-    if (!mentah) return dataAwal();
-    const isi = JSON.parse(mentah);
-    if (!isi || !Array.isArray(isi.tanaman) || !Array.isArray(isi.pesanan)) return dataAwal();
-    return sinkronPesanan(
-      sinkronTanaman({
-        tanaman: isi.tanaman,
-        pesanan: isi.pesanan,
-        kurir: Array.isArray(isi.kurir) ? isi.kurir : dataAwal().kurir,
-        peranAktif: isi.peranAktif || 'admin',
-        kurirAktif: isi.kurirAktif || 'K-01',
-      })
-    );
-  } catch (e) {
-    return dataAwal();
-  }
-}
+import { STATUS, TAHAP, dataAwal, sinkronTanaman } from './data.js';
+import { bacaState, impor as imporData, tulisState } from './backend/lokal.js';
 
 const waktu = () => new Date().toISOString();
 
@@ -43,20 +24,129 @@ function urutkanRute(pesanan) {
 }
 
 export function useSimpanan() {
-  const [state, setState] = useState(baca);
+  const [state, setState] = useState(dataAwal);
   const [tersimpan, setTersimpan] = useState('');
-  const lewat = useRef(null);
+  const [siap, setSiap] = useState(false);
+  const jedaBersih = useRef(null);
+  const kanal = useRef(null);
+  const abaikan = useRef(false);
+  const kotor = useRef(false);
+  const antre = useRef(Promise.resolve());
+  const versi = useRef(0);
 
   useEffect(() => {
+    let batal = false;
+    bacaState()
+      .then((isi) => {
+        if (batal) return;
+        abaikan.current = true;
+        setState(isi);
+        setSiap(true);
+      })
+      .catch(() => {
+        if (batal) return;
+        setTersimpan('Gagal membaca data dari peramban');
+        setSiap(true);
+      });
+    return () => {
+      batal = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!siap) return undefined;
     try {
-      window.localStorage.setItem(KUNCI, JSON.stringify(state));
-      setTersimpan('Tersimpan di peramban ini');
-      clearTimeout(lewat.current);
-      lewat.current = setTimeout(() => setTersimpan(''), 2600);
+      kanal.current = new BroadcastChannel('panenlangsung');
     } catch (e) {
-      setTersimpan('Gagal menyimpan');
+      kanal.current = null;
     }
-  }, [state]);
+    if (!kanal.current) return undefined;
+
+    kanal.current.onmessage = async (pesan) => {
+      if (!pesan.data || pesan.data.jenis !== 'state') return;
+      try {
+        const isi = await bacaState();
+        versi.current += 1;
+        kotor.current = false;
+        abaikan.current = true;
+        setState(isi);
+        setTersimpan('Diperbarui dari tab lain');
+        clearTimeout(jedaBersih.current);
+        jedaBersih.current = setTimeout(() => setTersimpan(''), 2600);
+      } catch (e) {
+        /* tab lain menulis data yang belum bisa dibaca, biarkan */
+      }
+    };
+
+    return () => {
+      if (kanal.current) {
+        kanal.current.onmessage = null;
+        kanal.current.close();
+        kanal.current = null;
+      }
+    };
+  }, [siap]);
+
+  useEffect(() => {
+    if (!siap) return undefined;
+    if (abaikan.current) {
+      abaikan.current = false;
+      return undefined;
+    }
+
+    const ini = versi.current + 1;
+    versi.current = ini;
+    kotor.current = true;
+    setTersimpan('Menyimpan…');
+
+    antre.current = antre.current
+      .catch(() => undefined)
+      .then(() => {
+        if (ini !== versi.current) return undefined;
+        return tulisState(state);
+      })
+      .then(() => {
+        if (ini !== versi.current) return;
+        kotor.current = false;
+        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
+        setTersimpan('Tersimpan di peramban ini');
+        clearTimeout(jedaBersih.current);
+        jedaBersih.current = setTimeout(() => setTersimpan(''), 2600);
+      })
+      .catch(() => {
+        if (ini === versi.current) setTersimpan('Gagal menyimpan');
+      });
+
+    return undefined;
+  }, [state, siap]);
+
+  useEffect(() => {
+    if (!siap) return undefined;
+
+    const simpanDarurat = () => {
+      if (!kotor.current) return;
+      try {
+        window.localStorage.setItem(
+          'panenlangsung:darurat',
+          JSON.stringify({ waktu: new Date().toISOString(), state })
+        );
+        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
+      } catch (e) {
+        /* kuota localStorage penuh: tidak ada yang bisa dilakukan */
+      }
+    };
+
+    const saatSembunyi = () => {
+      if (document.visibilityState === 'hidden') simpanDarurat();
+    };
+
+    window.addEventListener('pagehide', simpanDarurat);
+    document.addEventListener('visibilitychange', saatSembunyi);
+    return () => {
+      window.removeEventListener('pagehide', simpanDarurat);
+      document.removeEventListener('visibilitychange', saatSembunyi);
+    };
+  }, [state, siap]);
 
   const ubah = useCallback((fn) => {
     setState((lama) => sinkronTanaman(fn(lama)));
@@ -240,9 +330,19 @@ export function useSimpanan() {
             : null,
         })),
 
+      impor: async (teks) => {
+        const isi = await imporData(teks);
+        versi.current += 1;
+        kotor.current = false;
+        abaikan.current = true;
+        setState(isi);
+        if (kanal.current) kanal.current.postMessage({ jenis: 'state' });
+        return isi;
+      },
+
       reset: () => setState(dataAwal()),
     };
   }, [ubah]);
 
-  return { state, aksi, tersimpan };
+  return { state, aksi, tersimpan, siap };
 }
